@@ -1,0 +1,72 @@
+ai-realtor-task-44b339ed1eec.json
+
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# C extensions
+*.so
+
+# Distribution / packaging
+build/
+dist/
+sdist/
+wheels/
+*.egg-info/
+*.egg
+*.spec
+
+# Virtual Environments (A critical one!)
+.venv/
+venv/
+.env/
+env/
+virtualenv/
+ENV/
+
+# Secrets and configuration (NEVER commit these)
+.env
+.env.*
+secrets.json
+secrets.yml
+*.pem
+*.key
+
+# Databases
+*.sqlite3
+db.sqlite3
+
+# IDE / Editor folders
+.idea/            # PyCharm
+.vscode/          # VS Code
+*.sublime-project
+*.sublime-workspace
+.project
+
+# Testing & Linting Caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
+
+# Documentation
+site/             # MkDocs
+_build/           # Sphinx
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Logs
+*.log
+logs/
+
+# OS-generated files
+.DS_Store         # macOS
+Thumbs.db         # Windows
+ehthumbs.db       # Windows
+*~                # Linux/macOS backup files
+._* # macOS
