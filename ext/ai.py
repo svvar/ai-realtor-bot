@@ -2,6 +2,7 @@ import json
 import logging
 import os
 
+from tenacity import retry, stop_after_attempt, wait_exponential,  retry_if_exception_type, before_sleep_log
 from dotenv import load_dotenv, find_dotenv
 from google import genai
 from google.genai.types import GenerateContentConfig
@@ -138,6 +139,9 @@ def get_next_empty_slot(slots):
             return key
     return None
 
+@retry(wait=wait_exponential(min=0.5, max=6), stop=stop_after_attempt(4), reraise=True)
+async def _generate_content_with_retry(**kwargs):
+    return await ai_client.aio.models.generate_content(**kwargs)
 
 async def extract_data_and_analyze(last_messages: list[Message], current_slots: dict) -> dict:
     last_messages = sorted(last_messages, key=lambda m: m.timestamp)
@@ -153,7 +157,7 @@ async def extract_data_and_analyze(last_messages: list[Message], current_slots: 
     """
 
     try:
-        response = await ai_client.aio.models.generate_content(
+        response = await _generate_content_with_retry(
             model="gemini-2.5-flash",
             config=config,
             contents=prompt
@@ -161,6 +165,10 @@ async def extract_data_and_analyze(last_messages: list[Message], current_slots: 
         return json.loads(response.text)
     except Exception as e:
         logging.error(f"Помилка аналізу Gemini: {e}")
+        return {
+            "analysis_status": "MODEL_ERROR",
+            "response": 'Помилка: **AI модель недоступна**'
+        }
 
 
 async def get_reaction_for_dumb_user(last_messages: list[Message], analysis_status: str) -> dict:
@@ -175,7 +183,7 @@ async def get_reaction_for_dumb_user(last_messages: list[Message], analysis_stat
                  for msg in last_messages], indent=2, ensure_ascii=False)}
     """
     try:
-        response = await ai_client.aio.models.generate_content(
+        response = await _generate_content_with_retry(
             model="gemini-2.5-flash",
             config=dumb_user_config,
             contents=prompt
@@ -183,6 +191,10 @@ async def get_reaction_for_dumb_user(last_messages: list[Message], analysis_stat
         return json.loads(response.text)
     except Exception as e:
         logging.error(f"Помилка аналізу Gemini для non-success реакції: {e}")
+        return {
+            "analysis_status": "MODEL_ERROR",
+            "response": 'Помилка: **AI модель недоступна**'
+        }
 
 
 async def analyze_districts(district_value: str) -> dict:
@@ -196,7 +208,7 @@ async def analyze_districts(district_value: str) -> dict:
     {{
         "type": "district" АБО "microdistrict" АБО null,
         "id": "ID_району_або_мікрорайону" АБО null,
-        "answer": "Текст відповіді користувачу, якщо не знайдено відповідного району/мікрорайону"
+        "answer": "Текст відповіді користувачу, якщо не знайдено відповідного району/мікрорайону, інакше null"
     }}
 
     Список районів міста Одеси:
@@ -207,7 +219,7 @@ async def analyze_districts(district_value: str) -> dict:
     """
 
     try:
-        response = await ai_client.aio.models.generate_content(
+        response = await _generate_content_with_retry(
             model="gemini-2.5-flash",
             config=GenerateContentConfig(response_mime_type="application/json"),
             contents=prompt,
@@ -215,6 +227,10 @@ async def analyze_districts(district_value: str) -> dict:
         return json.loads(response.text)
     except Exception as e:
         logging.error(f"Помилка аналізу Gemini для non-success реакції: {e}")
+        return {
+            "analysis_status": "MODEL_ERROR",
+            "response": 'Помилка: **AI модель недоступна**'
+        }
 
 
 async def analyze_after_results_shown(last_messages: list[Message]) -> str | None:
@@ -227,7 +243,7 @@ async def analyze_after_results_shown(last_messages: list[Message]) -> str | Non
     """
 
     try:
-        response = await ai_client.aio.models.generate_content(
+        response = await _generate_content_with_retry(
             model="gemini-2.5-flash",
             config=further_conversation_config,
             contents=prompt,

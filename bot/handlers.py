@@ -21,6 +21,7 @@ router = Router()
 @router.message(Command("start"))
 async def cmd_start(message: types.Message, state: FSMContext, db_session: AsyncSession):
     await state.clear()
+    await upsert_user(db_session, message.from_user.id, message.from_user.first_name, message.from_user.last_name, message.from_user.username)
 
     await message.bot.send_chat_action(message.chat.id, ChatAction.TYPING)
     await message.answer(random.choice(WELCOME_MESSAGES))
@@ -29,7 +30,6 @@ async def cmd_start(message: types.Message, state: FSMContext, db_session: Async
 
     initial_slots = get_initial_state()
     await state.set_state(DialogStates.collecting)
-    await upsert_user(db_session, message.from_user.id, message.from_user.first_name, message.from_user.last_name, message.from_user.username)
 
     await asyncio.sleep(1)
     first_question_key = get_next_empty_slot(initial_slots)
@@ -55,7 +55,7 @@ async def process_data_message(message: types.Message, state: FSMContext, db_ses
         last_messages, slots
     )
 
-    analysis_status = ai_response.get("analysis_status", "DEFAULT_ERROR")
+    analysis_status = ai_response.get("analysis_status", "MODEL_ERROR")
     updated_slots = ai_response.get("updated_slots", slots)
 
     await state.update_data(slots=updated_slots)
@@ -81,10 +81,31 @@ async def process_data_message(message: types.Message, state: FSMContext, db_ses
     if current_slot == 'district':
         district_checked = True
         district_value = updated_slots.get('district', '')
-        if district_value:
+        if not district_value:
+            return
+
+        district_analysis = await analyze_districts(district_value)
+        if district_analysis.get("type") is None:
+            await message.answer(district_analysis['answer'] if 'answer' in district_analysis else district_analysis['response'])
+            await insert_message(db_session, message.from_user.id, district_value, is_bot=True)
+            return
+
+        district_type = district_analysis.get("type")
+        district_id = district_analysis.get("id")
+        await state.update_data(district_id=district_id, district_type=district_type)
+
+    next_slot_key = get_next_empty_slot(updated_slots)
+
+    if next_slot_key is None:
+        if not district_checked:
+            district_value = updated_slots.get('district', '')
+            if not district_value:
+                return
+
             district_analysis = await analyze_districts(district_value)
             if district_analysis.get("type") is None:
-                await message.answer(district_analysis.get("answer", "Вибачте, не зрозумів про який район йдеться."))
+                await message.answer(
+                    district_analysis['answer'] if 'answer' in district_analysis else district_analysis['response'])
                 await insert_message(db_session, message.from_user.id, district_value, is_bot=True)
                 return
 
@@ -92,27 +113,11 @@ async def process_data_message(message: types.Message, state: FSMContext, db_ses
             district_id = district_analysis.get("id")
             await state.update_data(district_id=district_id, district_type=district_type)
 
-    next_slot_key = get_next_empty_slot(updated_slots)
-
-    if next_slot_key is None:
-        if not district_checked:
-            district_value = updated_slots.get('district', '')
-            if district_value:
-                district_analysis = await analyze_districts(district_value)
-                if district_analysis.get("type") is None:
-                    await message.answer(district_analysis.get("answer", "Вибачте, не зрозумів про який район йдеться."))
-                    await insert_message(db_session, message.from_user.id, district_value, is_bot=True)
-                    return
-
-                district_type = district_analysis.get("type")
-                district_id = district_analysis.get("id")
-                await state.update_data(district_id=district_id, district_type=district_type)
-
 
         share_kb = ReplyKeyboardBuilder()
         share_kb.button(text="Поділитися контактом", request_contact=True)
 
-        positive_answer = ("Я вже підібрав для вас кілька варіантів по вашим фільтрах. "
+        positive_answer = ("Я вже підібрав для вас кілька варіантів по ваших фільтрах. "
                            "Будь ласка, поділіться вашим номером, щоб я міг відправити результати.")
         await message.answer(positive_answer, reply_markup=share_kb.as_markup(resize_keyboard=True, one_time_keyboard=True))
         await insert_message(db_session, message.from_user.id, positive_answer, is_bot=True)

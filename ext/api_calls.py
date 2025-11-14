@@ -27,6 +27,7 @@ async def find_offers(
             "condition_in": condition_in,
             "rooms_in": [rooms_in],
             "price_max": price_max,
+            "section": "secondary",
             "limit": limit,
             "offset": offset
         }
