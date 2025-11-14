@@ -28,7 +28,6 @@ ENV/
 
 # Secrets and configuration (NEVER commit these)
 .env
-.env.*
 secrets.json
 secrets.yml
 *.pem
